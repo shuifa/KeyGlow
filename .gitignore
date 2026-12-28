@@ -1,0 +1,6 @@
+# Xcode user settings and local build output
+**/xcuserdata/
+*.xcuserstate
+.DS_Store
+DerivedData/
+build/
