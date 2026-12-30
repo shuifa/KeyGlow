@@ -24,19 +24,18 @@ private struct RawKeyEvent: Sendable {
 final class KeyboardMonitorService {
     static let shared = KeyboardMonitorService()
 
-    var currentSequence: KeystrokeSequence?
+    private var display = KeystrokeDisplayState()
+    var currentSequence: KeystrokeSequence? { display.sequence }
     var isTapActive: Bool = false
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var dismissWorkItem: DispatchWorkItem?
+    private var dismissTask: Task<Void, Never>?
     private var secureCheckTimer: Timer?
 
     private var activeModifierOrder: [ModifierType] = []
     private var isCapsLockOn: Bool = false
     private var isFnDown: Bool = false
-    private var pressedNonModifierKeyCode: UInt16?
-    private var lastSequenceHadPrimaryKey: Bool = false
 
     private let settings: SettingsStore
     private let permissions: PermissionManager
@@ -86,6 +85,7 @@ final class KeyboardMonitorService {
     }
 
     func stopTap() {
+        clearOverlay()
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
             runLoopSource = nil
@@ -98,15 +98,15 @@ final class KeyboardMonitorService {
     }
 
     func clearOverlay() {
-        dismissWorkItem?.cancel()
-        dismissWorkItem = nil
-        currentSequence = nil
-        pressedNonModifierKeyCode = nil
-        lastSequenceHadPrimaryKey = false
+        dismissTask?.cancel()
+        dismissTask = nil
+        display = KeystrokeDisplayState()
     }
 
     fileprivate func handleRawEvent(_ raw: RawKeyEvent) {
         if raw.kind == .tapDisabled {
+            // A lost key-up must not leave a held key on screen indefinitely.
+            clearOverlay()
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
@@ -135,177 +135,46 @@ final class KeyboardMonitorService {
             return
         }
 
+        let previousDismissal = display.dismissalID
         switch raw.kind {
         case .flagsChanged:
-            handleFlagsChanged(keyCode: raw.keyCode, flags: flags)
-        case .keyDown:
-            handleKeyDown(keyCode: raw.keyCode, flags: flags, isAutoRepeat: raw.isAutoRepeat)
+            isCapsLockOn = flags.contains(.maskAlphaShift)
+            updateFnState(keyCode: raw.keyCode, flags: flags)
+            syncModifierOrder(with: flags)
+            display.updateModifiers(buildModifierTokens(), mode: settings.displayMode)
+        case .keyDown, .systemKeyDown:
+            handlePress(raw, flags: flags)
         case .keyUp:
-            handleKeyUp(keyCode: raw.keyCode)
-        case .systemKeyDown:
-            handleSystemKeyDown(keyType: Int(raw.keyCode), flags: flags, isAutoRepeat: raw.isAutoRepeat)
+            display.release(.keyboard(raw.keyCode))
         case .systemKeyUp:
-            handleSystemKeyUp(keyType: Int(raw.keyCode))
+            display.release(.system(raw.keyCode))
         case .tapDisabled:
             break
         }
-    }
-
-    private func handleFlagsChanged(keyCode: UInt16, flags: CGEventFlags) {
-        isCapsLockOn = flags.contains(.maskAlphaShift)
-        updateFnState(keyCode: keyCode, flags: flags)
-        syncModifierOrder(with: flags)
-
-        if activeModifierOrder.isEmpty && !isCapsLockOn {
-            // Release animation on displayed modifiers, then start dismiss timer
-            if var seq = currentSequence {
-                for idx in seq.keys.indices where seq.keys[idx].isModifierStyle {
-                    seq.keys[idx].isPressed = false
-                }
-                currentSequence = seq
-                scheduleDismiss()
-            }
-            return
-        }
-
-        if activeModifierOrder.isEmpty && isCapsLockOn {
-            // Caps Lock toggled ON by itself
-            if settings.displayMode == .allKeystrokes {
-                let capsToken = KeyToken.modifier(.capsLock, isPressed: false, isCapsLockActive: true)
-                publishNewSequence(keys: [capsToken], hasPrimaryKey: false)
-            } else {
-                scheduleDismiss()
-            }
-            return
-        }
-
-        // At least one active modifier is pressed
-        let tokens = buildModifierTokens()
-        if let existing = currentSequence, !lastSequenceHadPrimaryKey {
-            // Update modifier strip in-place if user is building a chord
-            var updated = existing
-            updated.keys = tokens
-            updated.updatedAt = Date()
-            currentSequence = updated
-            cancelDismiss()
-        } else {
-            publishNewSequence(keys: tokens, hasPrimaryKey: false)
+        if previousDismissal != display.dismissalID {
+            updateDismissal()
         }
     }
 
-    private func handleKeyDown(keyCode: UInt16, flags: CGEventFlags, isAutoRepeat: Bool) {
+    private func handlePress(_ raw: RawKeyEvent, flags: CGEventFlags) {
         isCapsLockOn = flags.contains(.maskAlphaShift)
-        if !flags.contains(.maskSecondaryFn) {
+        if raw.kind == .keyDown, !flags.contains(.maskSecondaryFn) {
             isFnDown = false
         }
         syncModifierOrder(with: flags)
+        guard settings.displayMode == .allKeystrokes || !activeModifierOrder.isEmpty else { return }
 
-        let hasChordModifier = activeModifierOrder.contains { $0 != .capsLock }
-        if settings.displayMode == .modifiersOnly && !hasChordModifier {
-            return
-        }
-
-        let primaryToken = KeyCodeMapper.token(for: keyCode, isPressed: true)
-        pressedNonModifierKeyCode = keyCode
-
-        var tokens = buildModifierTokens()
-        tokens.append(primaryToken)
-
-        if isAutoRepeat, var existing = currentSequence, lastSequenceHadPrimaryKey {
-            existing.keys = tokens
-            existing.updatedAt = Date()
-            currentSequence = existing
-            scheduleDismiss()
-            return
-        }
-
-        // If user keeps holding a modifier and rapidly taps another primary key, update primary key cleanly
-        if hasChordModifier, var existing = currentSequence, lastSequenceHadPrimaryKey {
-            existing.keys = tokens
-            existing.updatedAt = Date()
-            currentSequence = existing
-            cancelDismiss()
-            return
-        }
-
-        publishNewSequence(keys: tokens, hasPrimaryKey: true)
-    }
-
-    private func handleKeyUp(keyCode: UInt16) {
-        if pressedNonModifierKeyCode == keyCode {
-            pressedNonModifierKeyCode = nil
-        }
-
-        if var seq = currentSequence {
-            for idx in seq.keys.indices {
-                if case .character = seq.keys[idx].category, seq.keys[idx].id.hasPrefix("char-\(keyCode)-") {
-                    seq.keys[idx].isPressed = false
-                } else if !seq.keys[idx].isModifierStyle {
-                    seq.keys[idx].isPressed = false
-                }
-            }
-            currentSequence = seq
-            let hasChordModifier = activeModifierOrder.contains { $0 != .capsLock }
-            if hasChordModifier {
-                cancelDismiss()
-            } else {
-                scheduleDismiss()
-            }
-        }
-    }
-
-    private func handleSystemKeyDown(keyType: Int, flags: CGEventFlags, isAutoRepeat: Bool) {
-        isCapsLockOn = flags.contains(.maskAlphaShift)
-        syncModifierOrder(with: flags)
-
-        let hasChordModifier = activeModifierOrder.contains { $0 != .capsLock }
-        if settings.displayMode == .modifiersOnly && !hasChordModifier {
-            return
-        }
-        guard let sysToken = KeyCodeMapper.token(forSystemKeyType: keyType, isPressed: true) else {
-            return
-        }
-
-        var tokens = buildModifierTokens()
-        tokens.append(sysToken)
-
-        if isAutoRepeat, var existing = currentSequence, lastSequenceHadPrimaryKey {
-            existing.keys = tokens
-            existing.updatedAt = Date()
-            currentSequence = existing
-            scheduleDismiss()
-            return
-        }
-
-        publishNewSequence(keys: tokens, hasPrimaryKey: true)
-    }
-
-    private func handleSystemKeyUp(keyType: Int) {
-        guard let sysToken = KeyCodeMapper.token(forSystemKeyType: keyType, isPressed: false),
-              var seq = currentSequence else {
-            return
-        }
-        for idx in seq.keys.indices where seq.keys[idx].id == sysToken.id {
-            seq.keys[idx].isPressed = false
-        }
-        currentSequence = seq
-        let hasChordModifier = activeModifierOrder.contains { $0 != .capsLock }
-        if hasChordModifier {
-            cancelDismiss()
+        let primary: KeystrokeDisplayState.Primary
+        let token: KeyToken
+        if raw.kind == .systemKeyDown {
+            guard let systemKey = KeyCodeMapper.token(forSystemKeyType: Int(raw.keyCode)) else { return }
+            primary = .system(raw.keyCode)
+            token = systemKey
         } else {
-            scheduleDismiss()
+            primary = .keyboard(raw.keyCode)
+            token = KeyCodeMapper.token(for: raw.keyCode)
         }
-    }
-
-    private func publishNewSequence(keys: [KeyToken], hasPrimaryKey: Bool) {
-        lastSequenceHadPrimaryKey = hasPrimaryKey
-        let sequence = KeystrokeSequence(keys: keys)
-        currentSequence = sequence
-        if hasPrimaryKey {
-            scheduleDismiss()
-        } else {
-            cancelDismiss()
-        }
+        display.press(primary, token: token, modifiers: buildModifierTokens(), isRepeat: raw.isAutoRepeat)
     }
 
     private func updateFnState(keyCode: UInt16, flags: CGEventFlags) {
@@ -356,22 +225,17 @@ final class KeyboardMonitorService {
             && flags.contains(.maskCommand) == hotKey.useCommand
     }
 
-    private func cancelDismiss() {
-        dismissWorkItem?.cancel()
-        dismissWorkItem = nil
-    }
-
-    private func scheduleDismiss() {
-        cancelDismiss()
-        let item = DispatchWorkItem { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.currentSequence = nil
-                self.lastSequenceHadPrimaryKey = false
-            }
+    private func updateDismissal() {
+        dismissTask?.cancel()
+        dismissTask = nil
+        guard let id = display.dismissalID else { return }
+        let delay = settings.displayDuration
+        dismissTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch { return }
+            self?.display.dismiss(ifCurrent: id)
         }
-        dismissWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + settings.displayDuration, execute: item)
     }
 
     private func startSecureInputWatcher() {

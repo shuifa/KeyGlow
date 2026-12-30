@@ -3,7 +3,7 @@ import SwiftUI
 struct AppearanceSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var settings: SettingsStore
-    let onReplayPreview: () -> Void
+    let onReplayPreview: (KeyColorGroup?) -> Void
 
     private let labelWidth: CGFloat = 138
     private let controlWidth: CGFloat = 248
@@ -20,7 +20,7 @@ struct AppearanceSettingsView: View {
                             titleProvider: { $0.rawValue },
                             onSelect: {
                                 settings.keyStyle = $0
-                                onReplayPreview()
+                                onReplayPreview(nil)
                             }
                         )
                     }
@@ -32,7 +32,7 @@ struct AppearanceSettingsView: View {
                             titleProvider: { $0.rawValue },
                             onSelect: {
                                 settings.keySize = $0
-                                onReplayPreview()
+                                onReplayPreview(nil)
                             }
                         )
                     }
@@ -44,7 +44,7 @@ struct AppearanceSettingsView: View {
                             titleProvider: { $0.rawValue },
                             onSelect: {
                                 settings.transition = $0
-                                onReplayPreview()
+                                onReplayPreview(nil)
                             }
                         )
                     }
@@ -71,13 +71,13 @@ struct AppearanceSettingsView: View {
 
                 // Group 2: Per-Key-Type & Border Color Customization
                 VStack(spacing: 10) {
-                    themeColorRow(title: "Key Color", icon: .key(settings.keyColor), selection: $settings.keyColor)
-                    themeColorRow(title: "Modifier Color", icon: .modifier(settings.modifierColor), selection: $settings.modifierColor)
-                    themeColorRow(title: "Escape Color", icon: .escape(settings.escapeColor), selection: $settings.escapeColor)
-                    themeColorRow(title: "Action Color", icon: .action(settings.actionColor), selection: $settings.actionColor)
-                    themeColorRow(title: "Space Color", icon: .space(settings.spaceColor), selection: $settings.spaceColor)
-                    themeColorRow(title: "Navigation Color", icon: .navigation(settings.navigationColor), selection: $settings.navigationColor)
-                    themeColorRow(title: "Function Color", icon: .function(settings.functionColor), selection: $settings.functionColor)
+                    themeColorRow(title: "Key Color", group: .character, icon: .key(settings.keyColor), selection: $settings.keyColor)
+                    themeColorRow(title: "Modifier Color", group: .modifier, icon: .modifier(settings.modifierColor), selection: $settings.modifierColor)
+                    themeColorRow(title: "Escape Color", group: .escape, icon: .escape(settings.escapeColor), selection: $settings.escapeColor)
+                    themeColorRow(title: "Action Color", group: .action, icon: .action(settings.actionColor), selection: $settings.actionColor)
+                    themeColorRow(title: "Space Color", group: .space, icon: .space(settings.spaceColor), selection: $settings.spaceColor)
+                    themeColorRow(title: "Navigation Color", group: .navigation, icon: .navigation(settings.navigationColor), selection: $settings.navigationColor)
+                    themeColorRow(title: "Function Color", group: .function, icon: .function(settings.functionColor), selection: $settings.functionColor)
 
                     colorRow(title: "Border Color", icon: .border(settings.borderColor)) {
                         KeystrokePickerPill(
@@ -86,7 +86,7 @@ struct AppearanceSettingsView: View {
                             titleProvider: { $0.rawValue },
                             onSelect: {
                                 settings.borderColor = $0
-                                onReplayPreview()
+                                onReplayPreview(nil)
                             }
                         )
                     }
@@ -100,6 +100,7 @@ struct AppearanceSettingsView: View {
 
     private func themeColorRow(
         title: String,
+        group: KeyColorGroup,
         icon: MiniKeycapSwatchIcon.Kind,
         selection: Binding<KeyThemeColor>
     ) -> some View {
@@ -110,7 +111,7 @@ struct AppearanceSettingsView: View {
                 titleProvider: { $0.rawValue },
                 onSelect: {
                     selection.wrappedValue = $0
-                    onReplayPreview()
+                    onReplayPreview(group)
                 }
             )
         }

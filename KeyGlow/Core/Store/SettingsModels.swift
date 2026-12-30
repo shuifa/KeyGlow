@@ -232,17 +232,6 @@ enum ModifierType: String, Codable, CaseIterable {
     case option = "option"
     case command = "command"
 
-    var glyph: String {
-        switch self {
-        case .fn: return "🌐"
-        case .capsLock: return "⇪"
-        case .shift: return "⇧"
-        case .control: return "⌃"
-        case .option: return "⌥"
-        case .command: return "⌘"
-        }
-    }
-
     var sfSymbolName: String? {
         switch self {
         case .fn: return "globe"
@@ -251,13 +240,6 @@ enum ModifierType: String, Codable, CaseIterable {
         case .control: return "control"
         case .option: return "option"
         case .command: return "command"
-        }
-    }
-
-    var widthMultiplier: CGFloat {
-        switch self {
-        case .capsLock: return 2.04
-        case .fn, .command, .option, .control, .shift: return 1.60
         }
     }
 }
@@ -276,107 +258,47 @@ enum KeyColorGroup: String, Codable, CaseIterable, Identifiable {
 
 enum KeyTokenCategory: Equatable {
     case modifier(ModifierType)
-    case escape
-    case special(sfSymbol: String?, glyph: String?, widthMultiplier: CGFloat)
-    case character
+    case character, escape, tab, returnKey, delete, space
+    case horizontalArrow, verticalArrow, navigation, utility, function
+
+    var colorGroup: KeyColorGroup {
+        switch self {
+        case .character: return .character
+        case .modifier: return .modifier
+        case .escape: return .escape
+        case .tab, .returnKey, .delete, .utility: return .action
+        case .space: return .space
+        case .horizontalArrow, .verticalArrow, .navigation: return .navigation
+        case .function: return .function
+        }
+    }
 }
 
 struct KeyToken: Identifiable, Equatable {
     let id: String
     let category: KeyTokenCategory
-    let colorGroup: KeyColorGroup
     let label: String
-    let glyph: String?
     let sfSymbolName: String?
     var isPressed: Bool
-    var isCapsLockActive: Bool
+    var isCapsLockActive = false
 
-    var widthMultiplier: CGFloat {
-        switch category {
-        case .modifier(let mod):
-            return mod.widthMultiplier
-        case .escape:
-            return 1.30
-        case .special(_, _, let mult):
-            return mult
-        case .character:
-            return 1.0
-        }
-    }
-
-    var isModifierStyle: Bool {
-        if case .modifier = category { return true }
-        return false
-    }
-
-    var isEscapeStyle: Bool {
-        if case .escape = category { return true }
-        return false
-    }
+    var colorGroup: KeyColorGroup { category.colorGroup }
+    var isModifierStyle: Bool { colorGroup == .modifier }
+    var isEscapeStyle: Bool { category == .escape }
 
     static func modifier(_ type: ModifierType, isPressed: Bool = true, isCapsLockActive: Bool = false) -> KeyToken {
         KeyToken(
-            id: "mod-\(type.rawValue)",
-            category: .modifier(type),
-            colorGroup: .modifier,
-            label: type.rawValue,
-            glyph: type.glyph,
-            sfSymbolName: type.sfSymbolName,
-            isPressed: isPressed,
-            isCapsLockActive: isCapsLockActive
+            id: "mod-\(type.rawValue)", category: .modifier(type), label: type.rawValue,
+            sfSymbolName: type.sfSymbolName, isPressed: isPressed, isCapsLockActive: isCapsLockActive
         )
     }
 
     static func escape(isPressed: Bool = true) -> KeyToken {
-        KeyToken(
-            id: "key-escape",
-            category: .escape,
-            colorGroup: .escape,
-            label: "escape",
-            glyph: "⎋",
-            sfSymbolName: "escape",
-            isPressed: isPressed,
-            isCapsLockActive: false
-        )
+        KeyToken(id: "key-escape", category: .escape, label: "escape", sfSymbolName: "escape", isPressed: isPressed)
     }
 
-    static func character(
-        _ text: String,
-        keyCode: UInt16 = 0,
-        colorGroup: KeyColorGroup = .character,
-        isPressed: Bool = true
-    ) -> KeyToken {
-        KeyToken(
-            id: "char-\(keyCode)-\(text)",
-            category: .character,
-            colorGroup: colorGroup,
-            label: text,
-            glyph: nil,
-            sfSymbolName: nil,
-            isPressed: isPressed,
-            isCapsLockActive: false
-        )
-    }
-
-    static func special(
-        id: String,
-        label: String,
-        sfSymbol: String? = nil,
-        glyph: String? = nil,
-        widthMultiplier: CGFloat = 1.48,
-        colorGroup: KeyColorGroup = .action,
-        isPressed: Bool = true
-    ) -> KeyToken {
-        KeyToken(
-            id: id,
-            category: .special(sfSymbol: sfSymbol, glyph: glyph, widthMultiplier: widthMultiplier),
-            colorGroup: colorGroup,
-            label: label,
-            glyph: glyph,
-            sfSymbolName: sfSymbol,
-            isPressed: isPressed,
-            isCapsLockActive: false
-        )
+    static func character(_ text: String, keyCode: UInt16 = 0, isPressed: Bool = true) -> KeyToken {
+        KeyToken(id: "char-\(keyCode)", category: .character, label: text, sfSymbolName: nil, isPressed: isPressed)
     }
 }
 

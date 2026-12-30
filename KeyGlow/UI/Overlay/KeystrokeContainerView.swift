@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct KeystrokeContainerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let sequence: KeystrokeSequence
     let settings: SettingsStore
     var showShadow: Bool = true
@@ -33,10 +34,10 @@ struct KeystrokeContainerView: View {
                     style: settings.keyStyle,
                     keySize: settings.keySize
                 )
-                .transition(.scale(scale: 0.90).combined(with: .opacity))
+                .transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.20, dampingFraction: 0.76), value: sequence.keys.map(\.id))
+        .animation(.easeOut(duration: reduceMotion ? 0.07 : 0.09), value: sequence.keys.map(\.id))
         .padding(trayPadding)
         .modifier(
             TraySurfaceModifier(
@@ -140,6 +141,7 @@ private struct LiquidGlassFallbackView: NSViewRepresentable {
 }
 
 struct AnimatedKeystrokeStage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let sequence: KeystrokeSequence?
     let settings: SettingsStore
     var alignment: Alignment = .center
@@ -153,10 +155,9 @@ struct AnimatedKeystrokeStage: View {
                     settings: settings,
                     showShadow: showShadow
                 )
-                .id(sequence.id)
-                .transition(settings.transition.anyTransition)
+                .transition(reduceMotion ? .opacity : settings.transition.anyTransition)
             }
         }
-        .animation(settings.transition.animation, value: sequence?.id)
+        .animation(reduceMotion ? .easeOut(duration: 0.09) : settings.transition.animation, value: sequence != nil)
     }
 }

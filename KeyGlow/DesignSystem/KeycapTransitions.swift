@@ -4,7 +4,7 @@ extension KeyTransition {
     var animation: Animation {
         switch self {
         case .tick:
-            return .spring(response: 0.20, dampingFraction: 0.88)
+            return .easeOut(duration: 0.11)
         case .jump:
             return .spring(response: 0.34, dampingFraction: 0.54)
         case .flip:
@@ -24,14 +24,8 @@ extension KeyTransition {
         switch self {
         case .tick:
             return .asymmetric(
-                insertion: .modifier(
-                    active: KeycapTransformModifier(offsetX: 0, offsetY: 22, scaleX: 0.96, scaleY: 0.96, rotationZ: 0, anchor: .center, opacity: 0),
-                    identity: KeycapTransformModifier(offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, rotationZ: 0, anchor: .center, opacity: 1)
-                ),
-                removal: .modifier(
-                    active: KeycapTransformModifier(offsetX: 0, offsetY: -12, scaleX: 0.97, scaleY: 0.97, rotationZ: 0, anchor: .center, opacity: 0),
-                    identity: KeycapTransformModifier(offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, rotationZ: 0, anchor: .center, opacity: 1)
-                )
+                insertion: .offset(x: 0, y: 6).combined(with: .opacity),
+                removal: .opacity
             )
 
         case .jump:

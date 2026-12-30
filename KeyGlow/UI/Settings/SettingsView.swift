@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
@@ -18,37 +19,33 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var settings: SettingsStore
     @Bindable var monitor: KeyboardMonitorService
     @Bindable var permissions: PermissionManager
 
     @State private var selectedTab: SettingsTab = .appearance
-    @State private var previewSequence: KeystrokeSequence = .sampleCommandOptionA
+    @State private var previewSequence: KeystrokeSequence? = .sampleCommandOptionA
+    @State private var replayID = 0
     @State private var demoIndex: Int = 0
 
-    private let demoSamples: [KeystrokeSequence] = [
-        .sampleCommandOptionA,
-        .sampleCapsShiftX,
-        KeystrokeSequence(keys: [
-            .escape(isPressed: false)
-        ]),
-        KeystrokeSequence(keys: [
-            .special(id: "demo-return", label: "return", sfSymbol: "return", widthMultiplier: 1.60, colorGroup: .action, isPressed: false),
-            .special(id: "demo-backspace", label: "backspace", sfSymbol: "delete.left", widthMultiplier: 1.73, colorGroup: .action, isPressed: false)
-        ]),
-        KeystrokeSequence(keys: [
-            .special(id: "demo-space", label: "space", widthMultiplier: 3.42, colorGroup: .space, isPressed: false)
-        ]),
-        KeystrokeSequence(keys: [
-            .special(id: "demo-pageup", label: "page up", sfSymbol: "arrow.up", widthMultiplier: 1.36, colorGroup: .navigation, isPressed: false),
-            .special(id: "demo-home", label: "home", sfSymbol: "arrow.up.to.line", widthMultiplier: 1.05, colorGroup: .navigation, isPressed: false),
-            .special(id: "demo-right", label: "", sfSymbol: "arrow.right", widthMultiplier: 1.0, colorGroup: .navigation, isPressed: false)
-        ]),
-        KeystrokeSequence(keys: [
-            .special(id: "demo-mission", label: "mission control", sfSymbol: "macwindow.on.rectangle", widthMultiplier: 2.38, colorGroup: .function, isPressed: false),
-            .special(id: "demo-bright", label: "brightness", sfSymbol: "sun.max", widthMultiplier: 1.80, colorGroup: .function, isPressed: false)
-        ])
-    ]
+    private static let copySample = KeystrokeSequence(keys: [
+        .modifier(.command, isPressed: false), .character("C", keyCode: UInt16(kVK_ANSI_C), isPressed: false)
+    ])
+
+    private static let demoSamples: [KeystrokeSequence] = {
+        func sample(_ codes: Int...) -> KeystrokeSequence {
+            KeystrokeSequence(keys: codes.map { KeyCodeMapper.token(for: UInt16($0), isPressed: false) })
+        }
+        return [
+            .sampleCommandOptionA, copySample, .sampleCapsShiftX,
+            sample(kVK_Escape, kVK_Tab),
+            sample(kVK_Return, kVK_Delete),
+            sample(kVK_Space),
+            sample(kVK_LeftArrow, kVK_UpArrow, kVK_DownArrow, kVK_RightArrow),
+            sample(kVK_F10, kVK_F3, kVK_VolumeUp, 144)
+        ]
+    }()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,9 +64,17 @@ struct SettingsView: View {
                         settings: settings,
                         showShadow: true
                     )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
+                    .help("Click to preview the next set of keys")
                     .onTapGesture {
-                        replayPreviewSample()
+                        demoIndex = (demoIndex + 1) % Self.demoSamples.count
+                        replayID += 1
+                    }
+                    .task(id: replayID) {
+                        guard replayID > 0 else { return }
+                        do { try await playSample(Self.demoSamples[demoIndex]) }
+                        catch { return } // Superseded by another preview.
                     }
                 }
             }
@@ -127,14 +132,33 @@ struct SettingsView: View {
         .background(KeyThemePalette.headerBackground(for: colorScheme))
     }
 
-    private func replayPreviewTransition() {
-        // Trigger a fresh sequence ID so the selected Transition animates immediately in the stage
-        let currentKeys = previewSequence.keys
-        previewSequence = KeystrokeSequence(keys: currentKeys)
+    private func replayPreviewTransition(for group: KeyColorGroup?) {
+        if let group, let index = Self.demoSamples.firstIndex(where: { sample in
+            sample.keys.contains { $0.colorGroup == group }
+        }) {
+            demoIndex = index
+        }
+        replayID += 1
     }
 
-    private func replayPreviewSample() {
-        demoIndex = (demoIndex + 1) % demoSamples.count
-        previewSequence = KeystrokeSequence(keys: demoSamples[demoIndex].keys)
+    private func playSample(_ sample: KeystrokeSequence) async throws {
+        previewSequence = nil
+        try await Task.sleep(for: .milliseconds(reduceMotion || settings.transition == .tick ? 130 : 360))
+        var demo = sample
+        for index in demo.keys.indices where !demo.keys[index].isCapsLockActive {
+            demo.keys[index].isPressed = true
+        }
+        previewSequence = demo
+        try await Task.sleep(for: .milliseconds(230))
+        if sample.id == Self.copySample.id {
+            demo.keys[1].isPressed = false
+            previewSequence = demo
+            try await Task.sleep(for: .milliseconds(210))
+            demo.keys[1] = .character("V", keyCode: UInt16(kVK_ANSI_V))
+            previewSequence = demo
+            try await Task.sleep(for: .milliseconds(230))
+        }
+        for index in demo.keys.indices { demo.keys[index].isPressed = false }
+        previewSequence = demo
     }
 }

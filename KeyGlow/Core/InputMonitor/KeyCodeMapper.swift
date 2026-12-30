@@ -4,79 +4,83 @@ import Foundation
 enum KeyCodeMapper {
     @MainActor
     static func token(for keyCode: UInt16, isPressed: Bool = true) -> KeyToken {
+        func function(_ label: String) -> KeyToken {
+            KeyToken(id: "key-\(keyCode)", category: .function, label: label, sfSymbolName: nil, isPressed: isPressed)
+        }
+
         switch Int(keyCode) {
         case kVK_Escape:
             return .escape(isPressed: isPressed)
         case kVK_Return:
-            return .special(id: "key-return", label: "return", sfSymbol: "return", widthMultiplier: 1.60, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-return", category: .returnKey, label: "return", sfSymbolName: "return", isPressed: isPressed)
         case kVK_ANSI_KeypadEnter:
-            return .special(id: "key-enter", label: "enter", sfSymbol: "return", widthMultiplier: 1.60, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-enter", category: .returnKey, label: "enter", sfSymbolName: "return", isPressed: isPressed)
         case kVK_Tab:
-            return .special(id: "key-tab", label: "tab", sfSymbol: "arrow.right.to.line", widthMultiplier: 1.60, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-tab", category: .tab, label: "tab", sfSymbolName: "arrow.right.to.line", isPressed: isPressed)
         case kVK_Space:
-            return .special(id: "key-space", label: "space", widthMultiplier: 3.42, colorGroup: .space, isPressed: isPressed)
+            return KeyToken(id: "key-space", category: .space, label: "space", sfSymbolName: nil, isPressed: isPressed)
         case kVK_Delete:
-            return .special(id: "key-backspace", label: "backspace", sfSymbol: "delete.left", widthMultiplier: 1.73, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-backspace", category: .delete, label: "delete", sfSymbolName: "delete.left", isPressed: isPressed)
         case kVK_ForwardDelete:
-            return .special(id: "key-fwd-delete", label: "delete", sfSymbol: "delete.right", widthMultiplier: 1.60, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-fwd-delete", category: .utility, label: "delete", sfSymbolName: "delete.right", isPressed: isPressed)
         case kVK_ANSI_KeypadClear:
-            return .special(id: "key-clear", label: "clear", sfSymbol: "xmark.rectangle", widthMultiplier: 1.50, colorGroup: .action, isPressed: isPressed)
+            return KeyToken(id: "key-clear", category: .utility, label: "clear", sfSymbolName: "xmark.rectangle", isPressed: isPressed)
         case kVK_LeftArrow:
-            return .special(id: "key-left", label: "", sfSymbol: "arrow.left", widthMultiplier: 1.0, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-left", category: .horizontalArrow, label: "", sfSymbolName: "arrow.left", isPressed: isPressed)
         case kVK_RightArrow:
-            return .special(id: "key-right", label: "", sfSymbol: "arrow.right", widthMultiplier: 1.0, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-right", category: .horizontalArrow, label: "", sfSymbolName: "arrow.right", isPressed: isPressed)
         case kVK_DownArrow:
-            return .special(id: "key-down", label: "", sfSymbol: "arrow.down", widthMultiplier: 1.0, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-down", category: .verticalArrow, label: "", sfSymbolName: "arrow.down", isPressed: isPressed)
         case kVK_UpArrow:
-            return .special(id: "key-up", label: "", sfSymbol: "arrow.up", widthMultiplier: 1.0, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-up", category: .verticalArrow, label: "", sfSymbolName: "arrow.up", isPressed: isPressed)
         case kVK_Home:
-            return .special(id: "key-home", label: "home", sfSymbol: "arrow.up.to.line", widthMultiplier: 1.05, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-home", category: .navigation, label: "home", sfSymbolName: "arrow.up.to.line", isPressed: isPressed)
         case kVK_End:
-            return .special(id: "key-end", label: "end", sfSymbol: "arrow.down.to.line", widthMultiplier: 1.05, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-end", category: .navigation, label: "end", sfSymbolName: "arrow.down.to.line", isPressed: isPressed)
         case kVK_PageUp:
-            return .special(id: "key-pageup", label: "page up", sfSymbol: "arrow.up", widthMultiplier: 1.36, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-pageup", category: .navigation, label: "page up", sfSymbolName: "arrow.up", isPressed: isPressed)
         case kVK_PageDown:
-            return .special(id: "key-pagedown", label: "page down", sfSymbol: "arrow.down", widthMultiplier: 1.36, colorGroup: .navigation, isPressed: isPressed)
+            return KeyToken(id: "key-pagedown", category: .navigation, label: "page down", sfSymbolName: "arrow.down", isPressed: isPressed)
         case kVK_Help:
-            return .special(id: "key-help", label: "help", sfSymbol: "questionmark.circle", widthMultiplier: 1.45, colorGroup: .navigation, isPressed: isPressed)
-        case kVK_F1: return .character("F1", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F2: return .character("F2", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-help", category: .navigation, label: "help", sfSymbolName: "questionmark.circle", isPressed: isPressed)
+        case kVK_F1: return function("F1")
+        case kVK_F2: return function("F2")
         case kVK_F3, 160:
-            return .special(id: "key-mission-control", label: "mission control", sfSymbol: "macwindow.on.rectangle", widthMultiplier: 2.38, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-mission-control", category: .function, label: "mission control", sfSymbolName: "rectangle.on.rectangle", isPressed: isPressed)
         case kVK_F4, 131:
-            return .special(id: "key-launchpad", label: "launch pad", sfSymbol: "square.grid.3x3", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
-        case kVK_F5: return .character("F5", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F6: return .character("F6", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F7: return .character("F7", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F8: return .character("F8", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F9: return .character("F9", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F10: return .character("F10", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F11: return .character("F11", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F12: return .character("F12", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F13: return .character("F13", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F14: return .character("F14", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F15: return .character("F15", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F16: return .character("F16", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F17: return .character("F17", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F18: return .character("F18", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F19: return .character("F19", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
-        case kVK_F20: return .character("F20", keyCode: keyCode, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-launchpad", category: .function, label: "launch pad", sfSymbolName: "square.grid.3x3", isPressed: isPressed)
+        case kVK_F5: return function("F5")
+        case kVK_F6: return function("F6")
+        case kVK_F7: return function("F7")
+        case kVK_F8: return function("F8")
+        case kVK_F9: return function("F9")
+        case kVK_F10: return function("F10")
+        case kVK_F11: return function("F11")
+        case kVK_F12: return function("F12")
+        case kVK_F13: return function("F13")
+        case kVK_F14: return function("F14")
+        case kVK_F15: return function("F15")
+        case kVK_F16: return function("F16")
+        case kVK_F17: return function("F17")
+        case kVK_F18: return function("F18")
+        case kVK_F19: return function("F19")
+        case kVK_F20: return function("F20")
         case 144:
-            return .special(id: "key-bright-up", label: "brightness", sfSymbol: "sun.max", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-bright-up", category: .function, label: "brightness", sfSymbolName: "sun.max", isPressed: isPressed)
         case 145:
-            return .special(id: "key-bright-down", label: "brightness", sfSymbol: "sun.min", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-bright-down", category: .function, label: "brightness", sfSymbolName: "sun.min", isPressed: isPressed)
         case 176:
-            return .special(id: "key-dictation", label: "dictation", sfSymbol: "mic", widthMultiplier: 1.70, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-dictation", category: .function, label: "dictation", sfSymbolName: "mic", isPressed: isPressed)
         case 177:
-            return .special(id: "key-spotlight", label: "spotlight", sfSymbol: "magnifyingglass", widthMultiplier: 1.75, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-spotlight", category: .function, label: "spotlight", sfSymbolName: "magnifyingglass", isPressed: isPressed)
         case 178:
-            return .special(id: "key-focus", label: "focus", sfSymbol: "moon", widthMultiplier: 1.50, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-focus", category: .function, label: "focus", sfSymbolName: "moon", isPressed: isPressed)
         case kVK_VolumeUp:
-            return .special(id: "key-vol-up", label: "volume up", sfSymbol: "speaker.wave.3", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-vol-up", category: .function, label: "volume up", sfSymbolName: "speaker.wave.3", isPressed: isPressed)
         case kVK_VolumeDown:
-            return .special(id: "key-vol-down", label: "volume down", sfSymbol: "speaker.wave.1", widthMultiplier: 1.95, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-vol-down", category: .function, label: "volume down", sfSymbolName: "speaker.wave.1", isPressed: isPressed)
         case kVK_Mute:
-            return .special(id: "key-mute", label: "mute", sfSymbol: "speaker.slash", widthMultiplier: 1.60, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "key-mute", category: .function, label: "mute", sfSymbolName: "speaker.slash", isPressed: isPressed)
         default:
             let charString = translateKeyCode(keyCode) ?? fallbackLabel(for: keyCode)
             return .character(charString, keyCode: keyCode, isPressed: isPressed)
@@ -176,25 +180,25 @@ enum KeyCodeMapper {
     static func token(forSystemKeyType keyType: Int, isPressed: Bool = true) -> KeyToken? {
         switch keyType {
         case 0: // NX_KEYTYPE_SOUND_UP
-            return .special(id: "sys-vol-up", label: "volume up", sfSymbol: "speaker.wave.3", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-vol-up", category: .function, label: "volume up", sfSymbolName: "speaker.wave.3", isPressed: isPressed)
         case 1: // NX_KEYTYPE_SOUND_DOWN
-            return .special(id: "sys-vol-down", label: "volume down", sfSymbol: "speaker.wave.1", widthMultiplier: 1.95, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-vol-down", category: .function, label: "volume down", sfSymbolName: "speaker.wave.1", isPressed: isPressed)
         case 2: // NX_KEYTYPE_BRIGHTNESS_UP
-            return .special(id: "sys-bright-up", label: "brightness", sfSymbol: "sun.max", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-bright-up", category: .function, label: "brightness", sfSymbolName: "sun.max", isPressed: isPressed)
         case 3: // NX_KEYTYPE_BRIGHTNESS_DOWN
-            return .special(id: "sys-bright-down", label: "brightness", sfSymbol: "sun.min", widthMultiplier: 1.80, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-bright-down", category: .function, label: "brightness", sfSymbolName: "sun.min", isPressed: isPressed)
         case 7: // NX_KEYTYPE_MUTE
-            return .special(id: "sys-mute", label: "mute", sfSymbol: "speaker.slash", widthMultiplier: 1.60, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-mute", category: .function, label: "mute", sfSymbolName: "speaker.slash", isPressed: isPressed)
         case 16: // NX_KEYTYPE_PLAY
-            return .special(id: "sys-play", label: "play", sfSymbol: "playpause", widthMultiplier: 1.60, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-play", category: .function, label: "play", sfSymbolName: "playpause", isPressed: isPressed)
         case 17: // NX_KEYTYPE_NEXT
-            return .special(id: "sys-next", label: "next", sfSymbol: "forward", widthMultiplier: 1.60, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-next", category: .function, label: "next", sfSymbolName: "forward", isPressed: isPressed)
         case 18: // NX_KEYTYPE_PREVIOUS
-            return .special(id: "sys-prev", label: "previous", sfSymbol: "backward", widthMultiplier: 1.65, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-prev", category: .function, label: "previous", sfSymbolName: "backward", isPressed: isPressed)
         case 21: // NX_KEYTYPE_ILLUMINATION_UP
-            return .special(id: "sys-kbd-up", label: "keyboard", sfSymbol: "light.max", widthMultiplier: 1.75, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-kbd-up", category: .function, label: "keyboard", sfSymbolName: "light.max", isPressed: isPressed)
         case 22: // NX_KEYTYPE_ILLUMINATION_DOWN
-            return .special(id: "sys-kbd-down", label: "keyboard", sfSymbol: "light.min", widthMultiplier: 1.75, colorGroup: .function, isPressed: isPressed)
+            return KeyToken(id: "sys-kbd-down", category: .function, label: "keyboard", sfSymbolName: "light.min", isPressed: isPressed)
         default:
             return nil
         }

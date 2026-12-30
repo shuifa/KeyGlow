@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import SwiftUI
@@ -80,18 +81,92 @@ struct KeyGlowTests {
         #expect(names == ["Tick", "Jump", "Flip", "Snap", "Warp", "Boop", "Glue"])
     }
 
-    @Test func keycapWidthProportionsMatchSpec() {
-        #expect(ModifierType.capsLock.widthMultiplier > 2.0)
-        #expect(ModifierType.command.widthMultiplier == ModifierType.option.widthMultiplier)
-        #expect(ModifierType.option.widthMultiplier == ModifierType.control.widthMultiplier)
-        #expect(ModifierType.control.widthMultiplier == ModifierType.shift.widthMultiplier)
+    @Test func ansiGeometryAndRigidTravel() {
+        #expect(KeySize.allCases.map(\.baseHeight) == [44, 56, 64, 76])
+        for size in KeySize.allCases {
+            let unit = size.baseHeight
+            func geometry(_ code: Int) -> KeycapGeometry {
+                KeyCodeMapper.token(for: UInt16(code)).geometry(for: size)
+            }
+            let letter = KeyToken.character("A").geometry(for: size)
+            #expect(letter.size == CGSize(width: unit, height: unit))
+            #expect(KeyToken.character("SS").geometry(for: size) == letter)
+            #expect(KeyToken.character("9").geometry(for: size) == letter)
+            let shift = KeyToken.modifier(.shift).geometry(for: size)
+            let caps = KeyToken.modifier(.capsLock).geometry(for: size)
+            for modifier in [ModifierType.command, .option, .control, .fn] {
+                #expect(shift.size.width > KeyToken.modifier(modifier).geometry(for: size).size.width * 1.4)
+            }
+            let tab = geometry(kVK_Tab), enter = geometry(kVK_Return), delete = geometry(kVK_Delete)
+            #expect(tab.size.width < caps.size.width)
+            #expect(delete.size.width > tab.size.width)
+            #expect(enter.size.width > caps.size.width)
+            #expect(enter.size.height == unit)
+            #expect(geometry(kVK_Space).size.width == unit * 3.42)
+            for code in [kVK_UpArrow, kVK_DownArrow] {
+                #expect(geometry(code).size == CGSize(width: unit, height: unit / 2))
+            }
+            for code in [kVK_LeftArrow, kVK_RightArrow] {
+                #expect(geometry(code).size == letter.size)
+            }
+            for key in [letter, caps, shift, tab, enter, delete, geometry(kVK_Space),
+                        geometry(kVK_UpArrow), geometry(kVK_LeftArrow), geometry(kVK_F10)] {
+                let up = key.face(pressed: false), down = key.face(pressed: true)
+                #expect(up.size == down.size)
+                #expect(up.width < key.size.width)
+                #expect(up.minX == down.minX)
+                #expect(up.minY < down.minY)
+                #expect(down.maxY < key.size.height)
+            }
+        }
+    }
 
-        let space = KeyCodeMapper.token(for: UInt16(kVK_Space))
-        #expect(space.widthMultiplier >= 3.4)
+    @Test func functionRowIgnoresLegendLength() throws {
+        let codes = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+                     kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+                     kVK_VolumeUp, kVK_VolumeDown, kVK_Mute, 131, 144, 145, 160, 176, 177, 178]
+        var tokens = codes.map { KeyCodeMapper.token(for: UInt16($0)) }
+        for type in [0, 1, 2, 3, 7, 16, 17, 18, 21, 22] {
+            tokens.append(try #require(KeyCodeMapper.token(forSystemKeyType: type)))
+        }
+        for token in tokens {
+            if let symbol = token.sfSymbolName {
+                #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
+            } else {
+                #expect(token.label.hasPrefix("F") && token.label.count <= 3)
+            }
+        }
+        for size in KeySize.allCases {
+            let reference = tokens[0].geometry(for: size)
+            #expect(reference.size.width == size.baseHeight)
+            #expect(reference.size.height < size.baseHeight)
+            #expect(reference.legend == .symbolOrShortText)
+            for token in tokens {
+                #expect(token.colorGroup == .function)
+                #expect(token.geometry(for: size) == reference)
+            }
+        }
+    }
 
-        let missionControl = KeyCodeMapper.token(for: UInt16(kVK_F3))
-        let launchPad = KeyCodeMapper.token(for: UInt16(kVK_F4))
-        #expect(missionControl.widthMultiplier > launchPad.widthMultiplier)
+    @Test func existingAppearancePreferencesLoadWithoutMigration() throws {
+        let suite = "com.shuifa.keyglow.tests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("Flat", forKey: "keyglow.keyStyle")
+        defaults.set("Large", forKey: "keyglow.keySize")
+        defaults.set("Agate Gray", forKey: "keyglow.modifierColor")
+        defaults.set("Accent Color", forKey: "keyglow.functionColor")
+        defaults.set("Liquid Glass", forKey: "keyglow.borderColor")
+        for transition in KeyTransition.allCases {
+            defaults.set(transition.rawValue, forKey: "keyglow.transition")
+            let store = SettingsStore(defaults: defaults)
+            #expect(store.transition == transition)
+            #expect(store.keyStyle == .flat)
+            #expect(store.keySize == .large)
+            #expect(store.modifierColor == .agateGray)
+            #expect(store.functionColor == .accentColor)
+            #expect(store.borderColor == .liquidGlass)
+        }
     }
 
     @Test func hotKeyFormatting() {
@@ -111,14 +186,14 @@ struct KeyGlowTests {
 
         let space = KeyCodeMapper.token(for: UInt16(kVK_Space))
         #expect(space.label == "space")
-        #expect(space.widthMultiplier > 2.0)
+        #expect(space.category == .space)
 
         let ret = KeyCodeMapper.token(for: UInt16(kVK_Return))
         #expect(ret.label == "return")
         #expect(ret.sfSymbolName == "return")
 
         let backspace = KeyCodeMapper.token(for: UInt16(kVK_Delete))
-        #expect(backspace.label == "backspace")
+        #expect(backspace.label == "delete")
         #expect(backspace.sfSymbolName == "delete.left")
 
         let fwdDelete = KeyCodeMapper.token(for: UInt16(kVK_ForwardDelete))

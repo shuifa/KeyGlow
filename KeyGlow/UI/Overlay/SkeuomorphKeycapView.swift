@@ -1,228 +1,112 @@
 import SwiftUI
 
 struct SkeuomorphKeycapView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var faceDown = false
     let token: KeyToken
     let swatch: KeycapSwatch
     let style: KeyStyle
     let keySize: KeySize
 
-    private var baseHeight: CGFloat { keySize.baseHeight }
-    private var keyWidth: CGFloat {
-        let base = baseHeight * token.widthMultiplier
-        if case .character = token.category, token.label.count > 1 {
-            return max(base, baseHeight + CGFloat(token.label.count - 1) * (baseHeight * 0.28))
-        }
-        return base
-    }
-
-    private var cornerRadius: CGFloat { max(5, baseHeight * 0.145) }
-    private var lipDepth: CGFloat {
-        guard style == .skeuomorph else { return 0 }
-        let fullLip = max(3.5, baseHeight * 0.098)
-        return token.isPressed ? fullLip * 0.42 : fullLip
-    }
-    private var pressOffset: CGFloat {
-        guard style == .skeuomorph, token.isPressed else { return 0 }
-        return max(1.8, baseHeight * 0.045)
-    }
+    private var geometry: KeycapGeometry { token.geometry(for: keySize) }
+    private var unit: CGFloat { keySize.baseHeight }
+    private var pressed: Bool { !reduceMotion && faceDown }
 
     var body: some View {
-        ZStack {
+        let base = RoundedRectangle(cornerRadius: geometry.cornerRadius, style: .continuous)
+        let face = geometry.face(pressed: pressed)
+        ZStack(alignment: .top) {
             if style == .skeuomorph {
-                // Layer 1: 3D Skirt / Lip base with subtle vertical shading + contact shadow
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [swatch.lip, swatch.lip.opacity(0.88)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.22), lineWidth: 0.75)
-                    )
-                    .shadow(color: .black.opacity(0.32), radius: 2.5, x: 0, y: 1.5)
+                base.fill(swatch.lip)
+                    .overlay {
+                        base.fill(LinearGradient(
+                            colors: [.white.opacity(0.23), .clear, .black.opacity(0.24)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ))
+                    }
+                    .overlay { base.strokeBorder(.black.opacity(0.26), lineWidth: 0.8) }
+                    .shadow(color: .black.opacity(0.4), radius: pressed ? 0.8 : 2.3, y: pressed ? 0.6 : 2)
+                    .padding(.top, face.minY)
 
-                // Layer 2: Key Face (offset upward by lipDepth, slides down on press)
                 keyFace
-                    .padding(.bottom, lipDepth)
-                    .offset(y: pressOffset)
+                    .frame(width: face.width, height: face.height)
+                    .offset(y: face.minY)
             } else {
-                // Flat style
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(swatch.bottom)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.white.opacity(swatch.innerHighlightOpacity * 0.5), lineWidth: 0.75)
-                    )
-                keyLabelContent
-                    .scaleEffect(token.isPressed ? 0.96 : 1.0)
+                base.fill(swatch.bottom)
+                    .overlay { base.strokeBorder(.white.opacity(swatch.innerHighlightOpacity * 0.5), lineWidth: 0.75) }
+                    .overlay { legend }
             }
         }
-        .frame(width: keyWidth, height: baseHeight)
-        .animation(.spring(response: 0.16, dampingFraction: 0.72), value: token.isPressed)
+        .frame(width: geometry.size.width, height: geometry.size.height)
+        .brightness((style == .flat || reduceMotion) && token.isPressed ? -0.09 : 0)
+        .task(id: token.isPressed) {
+            // Insert at rest immediately. Only the mechanical travel needs a second transaction.
+            if token.isPressed { await Task.yield() }
+            guard !Task.isCancelled else { return }
+            let motion: Animation = token.isPressed
+                ? .easeIn(duration: 0.075)
+                : .spring(response: 0.15, dampingFraction: 0.78)
+            withAnimation(reduceMotion ? nil : motion) {
+                faceDown = token.isPressed
+            }
+        }
     }
 
     private var keyFace: some View {
-        let faceCorner = max(4.5, cornerRadius - 0.5)
-        return ZStack {
-            RoundedRectangle(cornerRadius: faceCorner, style: .continuous)
-                .fill(
+        let shape = RoundedRectangle(cornerRadius: geometry.cornerRadius * 0.86, style: .continuous)
+        return shape
+            .fill(LinearGradient(colors: [swatch.top, swatch.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                shape.strokeBorder(
                     LinearGradient(
-                        colors: [swatch.top, swatch.bottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                        colors: [.white.opacity(swatch.innerHighlightOpacity), .white.opacity(0.04), .black.opacity(0.15)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ), lineWidth: 1
                 )
-
-            // Layer 3: Specular Top Bevel & Subtle Edge Definition
-            RoundedRectangle(cornerRadius: faceCorner, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(swatch.innerHighlightOpacity),
-                            Color.clear,
-                            Color.black.opacity(0.14)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-
-            // Layer 4: Legend / Glyph Content
-            keyLabelContent
-        }
+            }
+            .shadow(color: .black.opacity(0.18), radius: pressed ? 0.4 : 1, y: pressed ? 0.3 : 1)
+            .overlay { legend }
     }
 
-    @ViewBuilder
-    private var keyLabelContent: some View {
-        switch token.category {
-        case .modifier(let modType):
-            ZStack {
-                if modType == .capsLock {
-                    capsLockLED
+    private var legend: some View {
+        Group {
+            switch geometry.legend {
+            case .centered:
+                Text(token.label).padding(.horizontal, unit * 0.06)
+            case .symbolOrShortText:
+                if let symbol = token.sfSymbolName {
+                    Image(systemName: symbol)
+                } else {
+                    Text(token.label).padding(.horizontal, unit * 0.05)
                 }
-                VStack(spacing: 0) {
-                    HStack {
-                        Spacer()
-                        modifierGlyphView(modType)
+            case .stacked(let leading):
+                VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
+                    if let symbol = token.sfSymbolName {
+                        Image(systemName: symbol)
                     }
-                    Spacer(minLength: 2)
-                    HStack {
-                        Spacer()
-                        Text(token.label)
-                            .font(.system(size: baseHeight * 0.215, weight: .medium))
-                            .foregroundStyle(swatch.foreground.opacity(0.95))
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, baseHeight * 0.145)
-                .padding(.vertical, baseHeight * 0.12)
-            }
-
-        case .escape:
-            VStack(spacing: 0) {
-                HStack {
-                    Image(systemName: token.sfSymbolName ?? "escape")
-                        .font(.system(size: baseHeight * 0.22, weight: .medium))
-                        .foregroundStyle(swatch.foreground.opacity(0.95))
-                    Spacer()
-                }
-                Spacer(minLength: 2)
-                HStack {
+                    Spacer(minLength: 0)
                     Text(token.label)
-                        .font(.system(size: baseHeight * 0.21, weight: .medium))
-                        .foregroundStyle(swatch.foreground.opacity(0.95))
-                        .lineLimit(1)
-                    Spacer()
                 }
-            }
-            .padding(.horizontal, baseHeight * 0.14)
-            .padding(.vertical, baseHeight * 0.12)
-
-        case .special(let sfSymbol, let glyph, _):
-            if token.label == "space" {
-                Text("space")
-                    .font(.system(size: baseHeight * 0.23, weight: .medium))
-                    .foregroundStyle(swatch.foreground.opacity(0.95))
-            } else if token.label.isEmpty, let sfSymbol {
-                Image(systemName: sfSymbol)
-                    .font(.system(size: baseHeight * 0.34, weight: .semibold))
-                    .foregroundStyle(swatch.foreground)
-            } else if token.label.isEmpty, let glyph {
-                Text(glyph)
-                    .font(.system(size: baseHeight * 0.40, weight: .medium))
-                    .foregroundStyle(swatch.foreground)
-            } else {
-                VStack(spacing: 0) {
-                    HStack {
-                        Spacer()
-                        if let sfSymbol {
-                            Image(systemName: sfSymbol)
-                                .font(.system(size: baseHeight * 0.21, weight: .medium))
-                                .foregroundStyle(swatch.foreground.opacity(0.95))
-                        } else if let glyph {
-                            Text(glyph)
-                                .font(.system(size: baseHeight * 0.23, weight: .medium))
-                                .foregroundStyle(swatch.foreground.opacity(0.95))
-                        }
-                    }
-                    Spacer(minLength: 2)
-                    HStack {
-                        Spacer()
-                        Text(token.label)
-                            .font(.system(size: baseHeight * 0.21, weight: .medium))
-                            .foregroundStyle(swatch.foreground.opacity(0.95))
-                            .lineLimit(1)
-                    }
+                .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+                .overlay(alignment: .topLeading) {
+                    if token.category == .modifier(.capsLock) { capsLockLED }
                 }
-                .padding(.horizontal, baseHeight * 0.14)
-                .padding(.vertical, baseHeight * 0.12)
+                .padding(.horizontal, unit * 0.11)
+                .padding(.vertical, unit * 0.105)
             }
-
-        case .character:
-            Text(token.label)
-                .font(.system(size: baseHeight * 0.43, weight: .medium))
-                .foregroundStyle(swatch.foreground)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .padding(.horizontal, 4)
         }
-    }
-
-    @ViewBuilder
-    private func modifierGlyphView(_ type: ModifierType) -> some View {
-        if let sfName = type.sfSymbolName, type == .capsLock || type == .fn {
-            Image(systemName: sfName)
-                .font(.system(size: baseHeight * 0.215, weight: .medium))
-                .foregroundStyle(swatch.foreground.opacity(0.95))
-        } else {
-            Text(type.glyph)
-                .font(.system(size: baseHeight * 0.23, weight: .regular))
-                .foregroundStyle(swatch.foreground.opacity(0.95))
-        }
+        .font(.system(size: geometry.fontSize, weight: .medium))
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .foregroundStyle(swatch.foreground)
     }
 
     private var capsLockLED: some View {
-        let dotSize = max(5.5, baseHeight * 0.13)
-        return VStack {
-            HStack {
-                Circle()
-                    .fill(token.isCapsLockActive ? KeyThemePalette.capsLockLED : Color.black.opacity(0.35))
-                    .frame(width: dotSize, height: dotSize)
-                    .shadow(
-                        color: token.isCapsLockActive ? KeyThemePalette.capsLockLED.opacity(0.85) : .clear,
-                        radius: dotSize * 0.65,
-                        x: 0,
-                        y: 0
-                    )
-                Spacer()
-            }
-            Spacer()
-        }
-        .padding(.top, baseHeight * 0.145)
-        .padding(.leading, baseHeight * 0.145)
+        let dotSize = unit * 0.13
+        return Circle()
+            .fill(token.isCapsLockActive ? KeyThemePalette.capsLockLED : Color.black.opacity(0.35))
+            .frame(width: dotSize, height: dotSize)
+            .shadow(color: token.isCapsLockActive ? KeyThemePalette.capsLockLED.opacity(0.85) : .clear,
+                    radius: dotSize * 0.65)
     }
 }
